@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { MessageSquare, Plus, Trash2, LogOut, Menu, X, Database, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase";
+import { apiFetch, isApiConnectionError } from "@/lib/api";
 import { Chat } from "@/types/chat";
 import { useRouter } from "next/navigation";
 
@@ -17,9 +18,9 @@ export default function ChatSidebar({ currentChatId, onSelectChat, onNewChat, on
   const [chats, setChats] = useState<Chat[]>([]);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
   const supabase = createClient();
   const router = useRouter();
-  const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
   useEffect(() => {
     fetchUserAndChats();
@@ -33,15 +34,22 @@ export default function ChatSidebar({ currentChatId, onSelectChat, onNewChat, on
     const token = session.access_token;
 
     try {
-      const res = await fetch(`${API_URL}/chats`, {
+      const res = await apiFetch("/chats", {
         headers: { "Authorization": `Bearer ${token}` }
       });
       if (res.ok) {
         const data = await res.json();
         setChats(data);
+        setChatError(null);
+      } else {
+        setChatError("Unable to load conversations.");
       }
     } catch (error) {
-      console.error("Failed to fetch chats", error);
+      setChatError(
+        isApiConnectionError(error)
+          ? "Backend API is offline. Start the FastAPI server on port 8000."
+          : "Unable to load conversations."
+      );
     }
   };
 
@@ -53,17 +61,25 @@ export default function ChatSidebar({ currentChatId, onSelectChat, onNewChat, on
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
 
-      await fetch(`${API_URL}/chats/${chatId}`, {
+      const res = await apiFetch(`/chats/${chatId}`, {
         method: "DELETE",
         headers: { "Authorization": `Bearer ${session.access_token}` }
       });
+
+      if (!res.ok) {
+        throw new Error("Failed to delete chat");
+      }
       
       setChats(chats.filter(c => c.id !== chatId));
       if (currentChatId === chatId) {
         onNewChat();
       }
     } catch (error) {
-      console.error("Failed to delete chat", error);
+      setChatError(
+        isApiConnectionError(error)
+          ? "Backend API is offline. Start the FastAPI server on port 8000."
+          : "Unable to delete this conversation."
+      );
     }
   };
 
@@ -96,6 +112,10 @@ export default function ChatSidebar({ currentChatId, onSelectChat, onNewChat, on
               <Sparkles className="w-5 h-5 text-white" />
             </div>
             <span className="font-bold text-lg text-white">DocuMind AI</span>
+          </div>
+
+          <button
+            onClick={() => {
               onNewChat();
               setIsOpen(false);
             }}
@@ -112,7 +132,15 @@ export default function ChatSidebar({ currentChatId, onSelectChat, onNewChat, on
           
           {chats.length === 0 ? (
             <div className="text-center py-8 px-4 border border-dashed border-white/5 rounded-xl bg-white/[0.02]">
-              <p className="text-gray-600 text-xs">No conversations yet</p>
+              <p className="text-gray-600 text-xs">{chatError || "No conversations yet"}</p>
+              {chatError && (
+                <button
+                  onClick={fetchUserAndChats}
+                  className="mt-4 text-[10px] uppercase tracking-wider text-cyan-400 hover:text-cyan-300 transition-colors"
+                >
+                  Retry
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-1">

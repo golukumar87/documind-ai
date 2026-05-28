@@ -3,6 +3,7 @@
 import { useState, useRef } from "react";
 import { Upload, FileText, CheckCircle, AlertCircle, X, File as FileIcon, Link as LinkIcon, Globe, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase";
+import { apiFetch, isApiConnectionError } from "@/lib/api";
 
 export default function IngestInterface() {
   const [ingestMode, setIngestMode] = useState<"text" | "file" | "url">("text");
@@ -15,7 +16,6 @@ export default function IngestInterface() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   
   const supabase = createClient();
-  const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -64,7 +64,7 @@ export default function IngestInterface() {
       
       const endpoint = ingestMode === "url" ? "/ingest/url" : "/ingest";
 
-      const res = await fetch(`${API_URL}${endpoint}`, {
+      const res = await apiFetch(endpoint, {
         method: "POST",
         headers: {
             "Authorization": `Bearer ${token}`
@@ -85,9 +85,12 @@ export default function IngestInterface() {
       setFile(null);
       setUrl("");
     } catch (error: any) {
-      console.error(error);
       setStatus("error");
-      setMessage(error.message || "Failed to ingest document.");
+      setMessage(
+        isApiConnectionError(error)
+          ? "Backend API is offline. Start the FastAPI server on port 8000 and try again."
+          : error.message || "Failed to ingest document."
+      );
     }
   };
 

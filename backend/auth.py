@@ -44,7 +44,7 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
         try:
              # Basic decode to get expiration checks at least
              payload = jwt.decode(token, options={"verify_signature": False})
-             return payload['sub']
+             return {"id": payload["sub"], "token": token}
         except:
              raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,

@@ -1,15 +1,38 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ChatInterface from "@/components/ChatInterface";
 import IngestInterface from "@/components/IngestInterface";
 import ChatSidebar from "@/components/ChatSidebar";
+import { apiFetch } from "@/lib/api";
 import { Sparkles } from "lucide-react";
 
 export default function DashboardPage() {
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
   const [view, setView] = useState<"chat" | "ingest">("chat");
   const [sidebarRefreshTrigger, setSidebarRefreshTrigger] = useState(0);
+  const [apiStatus, setApiStatus] = useState<"checking" | "online" | "offline">("checking");
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const checkApiHealth = async () => {
+      try {
+        const res = await apiFetch("/health");
+        if (isMounted) setApiStatus(res.ok ? "online" : "offline");
+      } catch {
+        if (isMounted) setApiStatus("offline");
+      }
+    };
+
+    checkApiHealth();
+    const interval = window.setInterval(checkApiHealth, 10000);
+
+    return () => {
+      isMounted = false;
+      window.clearInterval(interval);
+    };
+  }, []);
 
   const handleSelectChat = (chatId: string) => {
     setSelectedChatId(chatId);
@@ -62,8 +85,18 @@ export default function DashboardPage() {
               </h1>
             </div>
             <div className="hidden sm:flex items-center gap-2 text-xs">
-              <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
-              <span className="text-gray-500 uppercase tracking-wider font-mono">Online</span>
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  apiStatus === "online"
+                    ? "bg-green-500 animate-pulse"
+                    : apiStatus === "offline"
+                      ? "bg-red-500"
+                      : "bg-yellow-500 animate-pulse"
+                }`}
+              />
+              <span className="text-gray-500 uppercase tracking-wider font-mono">
+                {apiStatus}
+              </span>
             </div>
           </div>
           

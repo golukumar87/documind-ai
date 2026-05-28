@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Send, FileText, Zap } from "lucide-react";
 import { createClient } from "@/lib/supabase";
+import { apiFetch, isApiConnectionError } from "@/lib/api";
 import { motion, AnimatePresence } from "framer-motion";
 import DocuMindAvatar from "./DocuMindAvatar";
 
@@ -28,8 +29,6 @@ export default function ChatInterface({ chatId, onUpdateChat }: ChatInterfacePro
   const scrollRef = useRef<HTMLDivElement>(null);
   const supabase = createClient();
 
-  const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-
   useEffect(() => {
     setCurrentChatId(chatId);
     if (chatId) {
@@ -48,7 +47,7 @@ export default function ChatInterface({ chatId, onUpdateChat }: ChatInterfacePro
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
 
-      const res = await fetch(`${API_URL}/chats/${chatIdToLoad}/messages`, {
+      const res = await apiFetch(`/chats/${chatIdToLoad}/messages`, {
         headers: { "Authorization": `Bearer ${session.access_token}` }
       });
       if (res.ok) {
@@ -60,7 +59,12 @@ export default function ChatInterface({ chatId, onUpdateChat }: ChatInterfacePro
         })));
       }
     } catch (error) {
-      console.error("Failed to load chat history", error);
+      setMessages([{
+        role: "assistant",
+        content: isApiConnectionError(error)
+          ? "I couldn't connect to the backend API. Please start the FastAPI server on port 8000 and try again."
+          : "I couldn't load this chat history. Please try again."
+      }]);
     }
   };
 
@@ -81,7 +85,7 @@ export default function ChatInterface({ chatId, onUpdateChat }: ChatInterfacePro
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error("Not authenticated");
 
-      const res = await fetch(`${API_URL}/chat`, {
+      const res = await apiFetch("/chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -116,10 +120,11 @@ export default function ChatInterface({ chatId, onUpdateChat }: ChatInterfacePro
         onUpdateChat(data.chat_id);
       }
     } catch (error) {
-      console.error(error);
       setMessages(prev => [...prev, {
         role: "assistant",
-        content: "I apologize, but I encountered an error. Please try again."
+        content: isApiConnectionError(error)
+          ? "I couldn't connect to the backend API. Please start the FastAPI server on port 8000 and try again."
+          : "I apologize, but I encountered an error. Please try again."
       }]);
     } finally {
       setIsLoading(false);
@@ -150,6 +155,7 @@ export default function ChatInterface({ chatId, onUpdateChat }: ChatInterfacePro
               <div className="relative mb-8">
                 <div className="absolute inset-0 bg-cyan-500/20 blur-[80px] rounded-full" />
                 <DocuMindAvatar state={avatarState} size="xl" />
+              </div>
               <h2 className="text-3xl font-bold mb-3 bg-gradient-to-br from-white to-gray-400 bg-clip-text text-transparent">
                 How can I help you today?
               </h2>
